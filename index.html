@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Memory Vault | Memories fade, but ours stay</title>
+  <meta name="description" content="Memory Vault turns every event into a private digital album of guest photos, video messages and heartfelt wishes. Accra, Ghana.">
+  <meta name="theme-color" content="#0F4C5C">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+<script>["how","services","packages","faq","contact"].forEach(function(n){var i=new Image();i.src="assets/heroes/"+n+".jpg";});</script>
+</head>
+<body>
+  <!-- Vault-door intro animation (plays once per visit) -->
+  <div id="splash" aria-hidden="true">
+    <div class="door l"></div><div class="door r"></div>
+    <div class="dial"><div id="splashLogo"></div><p>Memory Vault</p></div>
+  </div>
+
+  <div id="nav"></div>
+  <main id="app" tabindex="-1"></main>
+  <div id="footer"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- QR code library (qrcodejs, MIT), bundled locally so it works offline -->
+  <script src="js/qrcode.min.js"></script>
+  <script src="js/config.js"></script>
+<script src="js/data.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
