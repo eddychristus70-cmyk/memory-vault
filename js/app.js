@@ -135,12 +135,13 @@ function submitBooking() {
   if (errs.some(Boolean)) { $('.invalid')?.focus(); return; }
   const b = { id: uid('MV'), name: v('b_name'), phone: v('b_phone'), email: v('b_email').toLowerCase(), eventType: v('b_type'), date: v('b_date'), location: v('b_loc'),
     guests: +v('b_guests') || 0, package: $('input[name=pkg]:checked').value, addons: $$('input[name=addon]:checked').map(x => x.value), notes: v('b_notes'), status: 'Pending', createdAt: Date.now() };
-  DB.data().bookings.unshift(b); DB.save();
+  b.payments = []; DB.data().bookings.unshift(b); DB.save();
   const p = pkgById(b.package);
   $('#bookCard').innerHTML = `<div class="center"><svg class="check-anim" viewBox="0 0 96 96" fill="none" stroke="#1FA6A0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="48" r="44"/><path d="M28 50l14 14 27-30"/></svg>
     <h2>Booking received!</h2><p class="muted">Thank you, ${esc(b.name.split(' ')[0])}. We'll contact you on ${esc(b.phone)} to confirm.</p></div>
     <div class="summary"><dl><dt>Reference</dt><dd>${b.id}</dd><dt>Event</dt><dd>${esc(b.eventType)}</dd><dt>Date</dt><dd>${fmtDate(b.date)}</dd><dt>Location</dt><dd>${esc(b.location)}</dd><dt>Package</dt><dd>${p.name} · ${money(p.price)}</dd>
     ${b.addons.length ? `<dt>Add-ons</dt><dd>${b.addons.map(esc).join(', ')}</dd>` : ''}<dt>Status</dt><dd><span class="status s-Pending">Pending</span></dd></dl></div>
+    <div class="paybox" id="payBox">${payBoxInner(b)}</div>
     <div class="row"><a class="btn btn-navy" href="#/">Back home</a><a class="btn btn-gold" href="#/book">Book another</a></div>`;
   confetti(); scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -288,6 +289,7 @@ const greet = () => { const h = new Date().getHours(); return h < 12 ? 'Good mor
 const ago = t => { const m = Math.max(1, Math.round((Date.now() - t) / 6e4)); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 const daysTo = d => Math.ceil((new Date(d + 'T00:00:00') - new Date().setHours(0, 0, 0, 0)) / 864e5);
 function viewOrganiser() {
+  migratePay();
   const u = getUser(); if (!u) { go('#/login'); return { html: '' }; }
   if (u.role === 'admin') { go('#/admin'); return { html: '' }; }
   const d = DB.data(), evs = d.events.filter(e => e.ownerEmail === u.email), myBk = d.bookings.filter(b => (b.email || '').toLowerCase() === u.email).sort((x, y) => y.createdAt - x.createdAt);
@@ -302,9 +304,12 @@ function viewOrganiser() {
   if (ev && dl > 0 && dl <= 14) attn.push(['📅', `<b>${esc(ev.title)} is in ${dl} day${dl > 1 ? 's' : ''}</b><small>Share your QR code with guests ahead of time.</small>`, `<button class="btn btn-ghost btn-sm" data-act="scroll-qr">QR code</button>`]);
   if (ev) attn.push([ev.status === 'Delivered' ? '✅' : '🎞️', `<b>Album status: ${ev.status}</b><small>${ev.status === 'Delivered' ? 'Your finished album is ready.' : 'We deliver the edited album after your event.'}</small>`, '']);
   myBk.filter(b => b.status === 'Pending').slice(0, 2).forEach(b => attn.push(['📝', `<b>Booking ${esc(b.id)} is pending</b><small>We'll confirm by phone or WhatsApp soon.</small>`, `<a class="btn btn-ghost btn-sm" href="${waLink('Hello Memory Vault, about my booking ' + b.id)}" target="_blank" rel="noopener">Ask us</a>`]));
+  myBk.forEach(b => { const i = payInfo(b); if (b.status === 'Completed') return;
+    if (!i.paid) attn.push(['💳', `<b>Deposit due: ${money(i.next)}</b><small>Pay 50% to secure ${esc(b.eventType)} on ${fmtDate(b.date)}.</small>`, `<button class="btn btn-gold btn-sm" data-act="pay" data-id="${b.id}">Pay now</button>`]);
+    else if (i.balance) attn.push(['💰', `<b>Balance of ${money(i.balance)} due</b><small>For ${esc(b.eventType)} on ${fmtDate(b.date)}. Deposit already received.</small>`, `<button class="btn btn-ghost btn-sm" data-act="pay" data-id="${b.id}">Pay balance</button>`]); });
   if (!ev && !myBk.length) attn.push(['👋', `<b>Welcome to Memory Vault</b><small>Book your first event to unlock your guest QR code and album.</small>`, `<a class="btn btn-gold btn-sm" href="#/book">Book now</a>`]);
   if (!attn.length || (!pend && attn.length === 1 && ev)) attn.push(['✅', `<b>You're all caught up</b><small>Nothing needs your approval right now.</small>`, '']);
-  const bookingsPanel = `<div class="panel-w"><h3>🧾 My bookings</h3>${myBk.length ? myBk.map(b => `<div class="bk-row"><div><b>${esc(b.eventType)}</b><small>${pkgById(b.package).name} · ${fmtDate(b.date)}</small></div><span class="status s-${b.status}">${b.status}</span></div>`).join('') : `<p class="muted">No bookings yet.</p>`}<a class="btn btn-ghost btn-sm" href="#/book" style="margin-top:10px">+ New booking</a></div>`;
+  const bookingsPanel = `<div class="panel-w"><h3>🧾 My bookings</h3>${myBk.length ? myBk.map(b => `<div class="bk-row"><div><b>${esc(b.eventType)}</b><small>${pkgById(b.package).name} · ${fmtDate(b.date)}</small></div><div class="bk-st"><span class="status s-${b.status}">${b.status}</span>${payBadge(b)}</div>${payButtons(b)}</div>`).join('') : `<p class="muted">No bookings yet.</p>`}<a class="btn btn-ghost btn-sm" href="#/book" style="margin-top:10px">+ New booking</a></div>`;
   const wishPanel = `<div class="panel-w wl"><h3>💝 My wishlist <small>${list.filter(w => w.done).length}/${list.length}</small></h3><p class="muted">Ideas and add-ons for your event. Send the list and we'll quote you.</p>
     <div class="chips">${ADDONS.filter(x => !list.some(w => w.text === x)).map(x => `<button class="chip" data-act="wl-add" data-t="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>
     <form data-form="wish" class="wl-form"><input id="w_t" type="text" maxlength="80" placeholder="Add your own wish…" aria-label="New wishlist item"><button class="btn btn-gold btn-sm">Add</button></form>
@@ -334,18 +339,19 @@ function viewOrganiser() {
 let adm = { tab: 'overview', evFilter: 'all', prefill: null };
 function viewAdmin() {
   const u = getUser(); if (!u || u.role !== 'admin') { go('#/login'); return { html: '' }; }
+  migratePay();
   const d = DB.data(), paid = d.bookings.filter(b => b.status === 'Confirmed' || b.status === 'Completed');
   const rev = paid.reduce((a, b) => a + pkgById(b.package).price, 0), pipe = d.bookings.filter(b => b.status === 'Pending').reduce((a, b) => a + pkgById(b.package).price, 0);
   let body = '';
   if (adm.tab === 'overview') {
     const byPkg = PACKAGES.map(p => ({ p, v: paid.filter(b => b.package === p.id).length * p.price })), max = Math.max(1, ...byPkg.map(x => x.v));
-    body = `<div class="kpis"><div class="kpi"><b data-count="${rev}" data-pre="GH₵">0</b><span>Revenue (confirmed + completed)</span></div><div class="kpi"><b data-count="${pipe}" data-pre="GH₵">0</b><span>Pending pipeline</span></div><div class="kpi"><b data-count="${d.bookings.length}">0</b><span>Total bookings</span></div><div class="kpi"><b data-count="${d.submissions.length}">0</b><span>Memories collected</span></div></div>
+    body = `<div class="kpis"><div class="kpi hot"><b data-count="${d.bookings.reduce((a, b) => a + payInfo(b).paid, 0)}" data-pre="GH₵">0</b><span>Payments received</span></div><div class="kpi"><b data-count="${rev}" data-pre="GH₵">0</b><span>Revenue (confirmed + completed)</span></div><div class="kpi"><b data-count="${pipe}" data-pre="GH₵">0</b><span>Pending pipeline</span></div><div class="kpi"><b data-count="${d.bookings.length}">0</b><span>Total bookings</span></div><div class="kpi"><b data-count="${d.submissions.length}">0</b><span>Memories collected</span></div></div>
     <div class="two"><div class="panel-w"><h3>Revenue by package</h3>${byPkg.map(x => `<div><div style="display:flex;justify-content:space-between"><span>${x.p.name}</span><b>${money(x.v)}</b></div><div class="bar"><i data-w="${Math.round(x.v / max * 100)}"></i></div></div>`).join('')}</div>
     <div class="panel-w"><h3>Bookings by status</h3>${['Pending', 'Confirmed', 'Completed'].map(s => { const c = d.bookings.filter(b => b.status === s).length; return `<div style="display:flex;justify-content:space-between;align-items:center"><span class="status s-${s}">${s}</span><b>${c}</b></div><div class="bar"><i data-w="${Math.round(c / Math.max(1, d.bookings.length) * 100)}"></i></div>`; }).join('')}
     <button class="btn btn-ghost btn-sm" data-act="reset">↺ Reset demo data</button></div></div>`;
   } else if (adm.tab === 'bookings') {
-    body = `<div class="panel-w table-wrap"><table><thead><tr><th>Ref</th><th>Customer</th><th>Event</th><th>Package</th><th>Status</th><th></th></tr></thead><tbody>
-    ${d.bookings.map(b => `<tr><td><small>${b.id}</small></td><td><b>${esc(b.name)}</b><br><small class="muted">${esc(b.phone)} · ${esc(b.email)}</small></td><td>${esc(b.eventType)}<br><small class="muted">${fmtDate(b.date)} · ${esc(b.location)}</small></td><td>${pkgById(b.package).name}<br><b>${money(pkgById(b.package).price)}</b></td>
+    body = `<div class="panel-w table-wrap"><table><thead><tr><th>Ref</th><th>Customer</th><th>Event</th><th>Package</th><th>Payment</th><th>Status</th><th></th></tr></thead><tbody>
+    ${d.bookings.map(b => `<tr><td><small>${b.id}</small></td><td><b>${esc(b.name)}</b><br><small class="muted">${esc(b.phone)} · ${esc(b.email)}</small></td><td>${esc(b.eventType)}<br><small class="muted">${fmtDate(b.date)} · ${esc(b.location)}</small></td><td>${pkgById(b.package).name}<br><b>${money(pkgById(b.package).price)}</b></td><td>${payBadge(b)}<br><small class="muted">${money(payInfo(b).paid)} of ${money(payInfo(b).total)}</small></td>
     <td><select data-sel="bk-status" data-id="${b.id}" style="min-height:40px;padding:8px">${['Pending', 'Confirmed', 'Completed'].map(s => `<option ${b.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
     <td>${b.eventId ? '<span class="status s-Live">Event created</span>' : `<button class="btn btn-sm btn-navy" data-act="mk-event" data-id="${b.id}">Create event</button>`}</td></tr>`).join('')}</tbody></table></div>`;
   } else if (adm.tab === 'events') {
@@ -432,6 +438,8 @@ document.addEventListener('click', async e => {
     case 'auth-tab': { e.preventDefault(); const t = a.dataset.t; $$('.auth-panel').forEach(p => p.classList.toggle('on', p.id === 'ap-' + t)); $$('.auth-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $('.auth-tabs').dataset.on = t; break; }
     case 'pw': { const i = $('#' + a.dataset.t); i.type = i.type === 'password' ? 'text' : 'password'; a.classList.toggle('on', i.type === 'text'); break; }
     case 'social': socialSignIn(a.dataset.p); break;
+    case 'pay': openPay(id, a.closest('#payBox') ? () => { const bb = DB.data().bookings.find(x => x.id === id), el = $('#payBox'); if (el) el.innerHTML = payBoxInner(bb); } : null); break;
+    case 'receipt': openReceipt(id); break;
     case 'scroll-qr': $('#qr')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); break;
     case 'more': { const c = a.closest('.collapsible'), on = c.classList.toggle('open'); a.textContent = on ? 'Less ▴' : 'More ▾'; a.setAttribute('aria-expanded', on); if (on) setTimeout(() => c.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 60); break; }
     case 'org-review': org.filter = 'pending'; refresh(); setTimeout(() => $('#memories')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80); break;

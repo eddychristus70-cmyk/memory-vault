@@ -72,3 +72,8 @@ Vault-door intro, floating polaroids and orbiting dial, shimmering gold headline
 
 ## Organiser dashboard (after login)
 Logging in as an organiser (or signing up) goes straight to a personal dashboard: greeting + event countdown, a "Needs your attention" list (pending approvals, album status, pending bookings), live stats, latest guest messages with one-tap Approve/Hide, the memory gallery, QR codes, a wishlist (add-on ideas + your own items, tick off, send to Memory Vault on WhatsApp) and "My bookings". Wishlists are saved per account in the browser.
+
+## Payments (50% deposit, mobile money + card)
+- After booking, customers can pay a 50% deposit (mobile money or card) or pay later. The balance is paid from their dashboard. Receipts can be printed or saved as PDF. The admin Bookings tab shows a Payment column and Overview shows "Payments received".
+- It runs as a DEMO checkout by default (nothing is charged, card details are never stored). Test card: 4242 4242 4242 4242, any future expiry, any CVV.
+- For real payments: create a Paystack account, paste the public key into `js/config.js` (`paystackPublicKey`). A small backend (or checking the Paystack dashboard) is still needed to verify payments on a live business.
