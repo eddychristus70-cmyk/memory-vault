@@ -126,7 +126,7 @@ function viewBook(q) {
       <div class="full"><label class="f">Add-ons (quoted on request)</label><div class="checks">${ADDONS.map(a => `<label><input type="checkbox" name="addon" value="${a}">${a}</label>`).join('')}</div></div>
       <div class="full"><label class="f" for="b_notes">Notes</label><textarea id="b_notes" placeholder="Theme, colours, special requests..."></textarea></div>
       <div class="full"><button class="btn btn-gold" style="width:100%">Submit booking</button></div></div></form></div></div></div>`,
-    mount() { }
+    mount() { const u = getUser(); if (!u || u.role === 'admin') return; const set = (id, v) => { const el = $('#' + id); if (el && !el.value && v) el.value = v; }; set('b_name', u.name); set('b_email', u.email); }
   };
 }
 function submitBooking() {
@@ -134,7 +134,7 @@ function submitBooking() {
   const errs = [bad('b_name', !v('b_name')), bad('b_phone', !/^[+\d][\d\s-]{8,}$/.test(v('b_phone'))), bad('b_email', !/^\S+@\S+\.\S+$/.test(v('b_email'))), bad('b_date', !v('b_date')), bad('b_loc', !v('b_loc'))];
   if (errs.some(Boolean)) { $('.invalid')?.focus(); return; }
   const b = { id: uid('MV'), name: v('b_name'), phone: v('b_phone'), email: v('b_email').toLowerCase(), eventType: v('b_type'), date: v('b_date'), location: v('b_loc'),
-    guests: +v('b_guests') || 0, package: $('input[name=pkg]:checked').value, addons: $$('input[name=addon]:checked').map(x => x.value), notes: v('b_notes'), status: 'Pending', createdAt: Date.now() };
+    guests: +v('b_guests') || 0, package: $('input[name=pkg]:checked').value, addons: $$('input[name=addon]:checked').map(x => x.value), notes: v('b_notes'), status: 'Pending', createdAt: Date.now(), userEmail: (getUser() || {}).email || null };
   b.payments = []; DB.data().bookings.unshift(b); DB.save();
   const p = pkgById(b.package);
   $('#bookCard').innerHTML = `<div class="center"><svg class="check-anim" viewBox="0 0 96 96" fill="none" stroke="#1FA6A0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><circle cx="48" cy="48" r="44"/><path d="M28 50l14 14 27-30"/></svg>
@@ -142,6 +142,7 @@ function submitBooking() {
     <div class="summary"><dl><dt>Reference</dt><dd>${b.id}</dd><dt>Event</dt><dd>${esc(b.eventType)}</dd><dt>Date</dt><dd>${fmtDate(b.date)}</dd><dt>Location</dt><dd>${esc(b.location)}</dd><dt>Package</dt><dd>${p.name} · ${money(p.price)}</dd>
     ${b.addons.length ? `<dt>Add-ons</dt><dd>${b.addons.map(esc).join(', ')}</dd>` : ''}<dt>Status</dt><dd><span class="status s-Pending">Pending</span></dd></dl></div>
     <div class="paybox" id="payBox">${payBoxInner(b)}</div>
+    ${getUser() ? `<p class="muted center" style="font-size:.88rem">✔ Saved to your dashboard.</p>` : `<p class="muted center" style="font-size:.88rem">Want to track this booking? <a href="#/login" style="color:var(--gold-3);font-weight:700">Log in or sign up</a> using <b>${esc(b.email)}</b>, or add booking reference <b>${b.id}</b> to your dashboard.</p>`}
     <div class="row"><a class="btn btn-navy" href="#/">Back home</a><a class="btn btn-gold" href="#/book">Book another</a></div>`;
   confetti(); scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -292,7 +293,7 @@ function viewOrganiser() {
   migratePay();
   const u = getUser(); if (!u) { go('#/login'); return { html: '' }; }
   if (u.role === 'admin') { go('#/admin'); return { html: '' }; }
-  const d = DB.data(), evs = d.events.filter(e => e.ownerEmail === u.email), myBk = d.bookings.filter(b => (b.email || '').toLowerCase() === u.email).sort((x, y) => y.createdAt - x.createdAt);
+  const d = DB.data(), evs = d.events.filter(e => e.ownerEmail === u.email), myBk = d.bookings.filter(b => b.userEmail === u.email || (b.email || '').toLowerCase() === u.email).sort((x, y) => y.createdAt - x.createdAt);
   if (evs.length && !evs.find(e => e.id === org.eventId)) org.eventId = evs[0].id;
   const ev = evs.length ? DB.event(org.eventId) : null, all = ev ? DB.eventSubs(ev.id) : [], cnt = s => all.filter(x => x.status === s).length;
   const pend = cnt('pending'), first = u.name.split(' ')[0], dl = ev ? daysTo(ev.date) : null, list = u.wishlist || [];
@@ -309,7 +310,8 @@ function viewOrganiser() {
     else if (i.balance) attn.push(['💰', `<b>Balance of ${money(i.balance)} due</b><small>For ${esc(b.eventType)} on ${fmtDate(b.date)}. Deposit already received.</small>`, `<button class="btn btn-ghost btn-sm" data-act="pay" data-id="${b.id}">Pay balance</button>`]); });
   if (!ev && !myBk.length) attn.push(['👋', `<b>Welcome to Memory Vault</b><small>Book your first event to unlock your guest QR code and album.</small>`, `<a class="btn btn-gold btn-sm" href="#/book">Book now</a>`]);
   if (!attn.length || (!pend && attn.length === 1 && ev)) attn.push(['✅', `<b>You're all caught up</b><small>Nothing needs your approval right now.</small>`, '']);
-  const bookingsPanel = `<div class="panel-w"><h3>🧾 My bookings</h3>${myBk.length ? myBk.map(b => `<div class="bk-row"><div><b>${esc(b.eventType)}</b><small>${pkgById(b.package).name} · ${fmtDate(b.date)}</small></div><div class="bk-st"><span class="status s-${b.status}">${b.status}</span>${payBadge(b)}</div>${payButtons(b)}</div>`).join('') : `<p class="muted">No bookings yet.</p>`}<a class="btn btn-ghost btn-sm" href="#/book" style="margin-top:10px">+ New booking</a></div>`;
+  const bookingsPanel = `<div class="panel-w"><h3>🧾 My bookings</h3>${myBk.length ? myBk.map(b => `<div class="bk-row"><div><b>${esc(b.eventType)}</b><small>${pkgById(b.package).name} · ${fmtDate(b.date)}</small></div><div class="bk-st"><span class="status s-${b.status}">${b.status}</span>${payBadge(b)}</div>${payButtons(b)}</div>`).join('') : `<p class="muted">No bookings yet.</p>`}<a class="btn btn-ghost btn-sm" href="#/book" style="margin-top:10px">+ New booking</a>
+    <form data-form="claim" class="claim"><label class="f" for="c_ref">Booked with a different email? Add it with your booking reference</label><div class="wl-form"><input id="c_ref" type="text" placeholder="e.g. MV-ABC123" autocapitalize="characters"><button class="btn btn-navy btn-sm">Add</button></div></form></div>`;
   const wishPanel = `<div class="panel-w wl"><h3>💝 My wishlist <small>${list.filter(w => w.done).length}/${list.length}</small></h3><p class="muted">Ideas and add-ons for your event. Send the list and we'll quote you.</p>
     <div class="chips">${ADDONS.filter(x => !list.some(w => w.text === x)).map(x => `<button class="chip" data-act="wl-add" data-t="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>
     <form data-form="wish" class="wl-form"><input id="w_t" type="text" maxlength="80" placeholder="Add your own wish…" aria-label="New wishlist item"><button class="btn btn-gold btn-sm">Add</button></form>
@@ -470,7 +472,7 @@ document.addEventListener('click', async e => {
     case 'adm-tab': adm.tab = a.dataset.t; if (adm.tab !== 'events') adm.prefill = null; refresh(); break;
     case 'reset': if (confirm('Reset all demo data? This removes your changes and uploads.')) { DB.reset(); toast('Demo data reset'); refresh(); } break;
     case 'save-album': { const ev = DB.event(id); ev.albumTitle = $(`[data-album=title][data-id="${id}"]`).value; ev.albumNote = $(`[data-album=note][data-id="${id}"]`).value; DB.save(); toast('Album saved ✓'); break; }
-    case 'mk-event': { const b = d.bookings.find(x => x.id === id); adm.prefill = { title: b.eventType + ' · ' + b.name, celebrant: b.name, type: b.eventType, date: b.date, location: b.location, email: b.email, package: b.package, bookingId: b.id }; adm.tab = 'events'; refresh(); break; }
+    case 'mk-event': { const b = d.bookings.find(x => x.id === id); adm.prefill = { title: b.eventType + ' · ' + b.name, celebrant: b.name, type: b.eventType, date: b.date, location: b.location, email: b.userEmail || b.email, package: b.package, bookingId: b.id }; adm.tab = 'events'; refresh(); break; }
     case 'dlwishes': { const ev = DB.event(id), t = DB.approvedSubs(id).filter(s => s.type === 'wish').map(s => `"${s.text}"\n  - ${s.guest}\n`).join('\n'); const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([`${ev.title}: guest wishes\n\n${t || '(no approved wishes yet)'}`], { type: 'text/plain' })); l.download = ev.id + '-wishes.txt'; l.click(); break; }
     case 'dlphotos': { const ps = DB.approvedSubs(id).filter(s => s.type === 'photo'); if (!ps.length) return toast('No approved photos yet'); let i = 0; for (const s of ps) { const l = document.createElement('a'); l.href = s.src || URL.createObjectURL(await Media.get(s.mid)); l.download = `${id}-photo-${++i}.${s.src ? 'svg' : 'jpg'}`; l.click(); await new Promise(r => setTimeout(r, 250)); } break; }
   }
@@ -484,6 +486,13 @@ document.addEventListener('submit', e => {
     const n = $('#cn').value.trim(), m = $('#cm').value.trim(); $('#cn').classList.toggle('invalid', !n); $('#cm').classList.toggle('invalid', !m); if (!n || !m) return toast('Please enter your name and message');
     const text = `Hello Memory Vault, my name is ${n}. Event: ${$('#ct').value}. ${m}`, via = e.submitter?.dataset.via;
     window.open(via === 'mail' ? `mailto:${CONTACT.email}?subject=${encodeURIComponent('Enquiry from ' + n)}&body=${encodeURIComponent(text)}` : waLink(text), '_blank'); toast('Opening ' + (via === 'mail' ? 'your email app' : 'WhatsApp') + '...');
+  }
+  if (kind === 'claim') {
+    const me = getUser(), ref = $('#c_ref').value.trim().toUpperCase(); if (!me || !ref) return;
+    const bk = d.bookings.find(x => String(x.id).toUpperCase() === ref);
+    if (!bk) return toast('No booking found with that reference');
+    if (bk.userEmail && bk.userEmail !== me.email) return toast('That booking belongs to another account');
+    bk.userEmail = me.email; DB.save(); toast('Booking ' + bk.id + ' added to your dashboard'); refresh(); return;
   }
   if (kind === 'wish') {
     const t = $('#w_t').value.trim(), me = getUser(); if (!t || !me) return;

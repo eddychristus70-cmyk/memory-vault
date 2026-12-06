@@ -77,3 +77,6 @@ Logging in as an organiser (or signing up) goes straight to a personal dashboard
 - After booking, customers can pay a 50% deposit (mobile money or card) or pay later. The balance is paid from their dashboard. Receipts can be printed or saved as PDF. The admin Bookings tab shows a Payment column and Overview shows "Payments received".
 - It runs as a DEMO checkout by default (nothing is charged, card details are never stored). Test card: 4242 4242 4242 4242, any future expiry, any CVV.
 - For real payments: create a Paystack account, paste the public key into `js/config.js` (`paystackPublicKey`). A small backend (or checking the Paystack dashboard) is still needed to verify payments on a live business.
+
+## Booking <-> dashboard link
+Bookings made while logged in are saved to that account (the booking form pre-fills name and email). Bookings made as a guest show up in a dashboard when the account email matches, or by typing the booking reference (e.g. MV-ABC123) in "My bookings".

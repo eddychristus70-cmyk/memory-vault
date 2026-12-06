@@ -674,3 +674,4 @@ mark { background: #D9F0EE; color: inherit; border-radius: 3px; padding: 0 2px; 
 @media (max-width: 560px) { .pay-modal { place-items: end center; padding: 0; } .pm-box { border-radius: 22px 22px 0 0; max-height: 94vh; overflow-y: auto; width: 100%; } .bk-st { align-items: flex-start; flex-direction: row; } .bk-row > div:first-child { flex: 1 1 100%; } }
 @media print { body > *:not(.rcpt-modal) { display: none !important; } .rcpt-modal { position: static; background: #fff; padding: 0; } .pm-box { box-shadow: none; } .no-print { display: none !important; } }
 .rc-top { padding-right: 40px; } .rc-top .status { white-space: nowrap; }
+.claim { margin-top: 16px; padding-top: 14px; border-top: 1px solid #E1EEF0; } .claim .f { font-size: .8rem; line-height: 1.35; }
